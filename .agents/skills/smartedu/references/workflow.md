@@ -44,16 +44,19 @@ PY="$TEXTBOOK_WORK/venv/bin/python"
 
 archive.json 指向命名图片目录，如 image/封面-01.png、image/24.png。这是处理中间目录，最终扁平目录采用 pid。
 
-## 3. 两轮压缩
+## 3. 本地压缩与兜底
+
+安装本地命令行工具一次：`brew install pngquant oxipng`。输入是归档后的 PNG。整书省略 `--files`，多册省略 `--book-dir` 并使用工作目录的 books.json。
 
 ```sh
-"$PY" compress_images.py --work-dir "$TEXTBOOK_WORK/download" \
-  --book-dir "$TEXTBOOK_BOOK" --files 封面-01.png 24.png --tabs 2
+"$PY" compress_images.py --work-dir "$TEXTBOOK_WORK/download" --book-dir "$TEXTBOOK_BOOK" --files 封面-01.png 24.png
 ```
 
-样本名按实际映射选取，整书时省略 --files。一张图片在同一 tab 完成两轮，不重复打开浏览器窗口；tabs 默认3，可设1–5。每轮必须观察实际上传请求、下载结果，并检查真实文件格式和尺寸。TinyPNG 可能改变像素，多轮不保证更小或更清晰。
+脚本逐页从原图生成 oxipng 无损候选和三个 pngquant 调色板候选；符合色差、边缘及局部误差门槛者按字节数择小，保留原图作为候选。具体参数在 local_png.py。带透明或色彩配置的特殊输入优先走无损路径。样本验收时以原尺寸看声调、浅灰笔画、格线和插图渐变。
 
-状态检查：同样参数配合 `--action status`；暂停/恢复用 pause/resume。验证码、配额或未产生真实上传时停止，保留原图和中间文件。压缩记录和 original/round-01…02 位于该册 compression/。完成两轮才替换源图片、更新 archive.json 回执并固定 pid；绝不手工伪造 compression_rounds。
+再次运行同一命令即可续跑；`--action status` 查看各册已归档数量。local-compression/ 保存原图、最终图和回执。已有完整 TinyPNG 页沿用既有字节和 pid；部分网站轮次保留，待处理页从原图本地编码。
+
+本地依赖不可用或需要网站兜底时，在本次任务已授权上传的范围内显式选择 `--backend tinypng`，可用 `--files` 限定失败页。网站默认两轮，第二轮上传第一轮的下载结果。旧任务沿用原目标，需显式变更时使用 `--action set-rounds --rounds N`。限流、验证码或未观察到上传即暂停；解除后以同一后端执行 `--action resume` 再运行。流水线入口使用 `--compression-backend tinypng` 选择兜底。
 
 ## 4. 点读样本与整书
 
@@ -89,35 +92,6 @@ flat_pipeline 会保留替换输出的备份和发布日志。只更新已有整
 
 预览模板在 preview_content.py；tools/render_math.cjs 使用随包 KaTeX 0.16.22 输出 MathML，打开 HTML 无需 CDN。图片左侧适合窗口、可缩放；右侧区域独立滚动，坐标常显，插画预览限高200px。
 
-## 带底色或描边的区域
+## 高级轮廓工具
 
-仅对确需完整外形的标题底板或教学图示使用以下工具。对话框及气泡直接按实际文字和有效图标的位置生成内容候选，不沿底色提取整泡轮廓；旧整泡区域应重新圈选内容，并删除装饰尾部区域。
-
-使用 refine_background.py 为扁平 areas 中的单个区域提出候选：
-
-```sh
-"$PY" refine_background.py --image FINAL_PNG --page PAGE_JSON --area 1 \
-  --roi 600 160 1570 380 --seed 1000 200 --output CANDIDATE_REVIEW_JSON
-```
-
-area 是零起始数组位置；roi 为 x0 y0 x1 y1、seed 为底色或描边上的像素，均须按当前图选取，上述仅为数学样本示例。脚本以局部连通颜色提取外轮廓，忽略文字造成的内部孔洞，圆角保留合理节点；输出 reviewed=false 和叠加PNG。默认颜色容差28、简化误差1.5像素。背景连到ROI边缘、轮廓未包住原文字或几何非法时停下确认。共享底色的多块文字不应逐块套用同一个大轮廓；渐变、断裂边框和复杂纹理需另行核对。旧 refine_regions.py 仍仅是特定蓝/暖色分界辅助，不当作通用工具。
-
-核对候选边界和内容后才设置 reviewed=true，提取并更新对应页JSON和预览。原图未变化时pid保持不变，无需重新压缩。
-
-## 确需完整外形的教学容器合并
-
-此流程仅用于已确认需要整块教学容器的情况，或用户明确要求外形点击；不作为对话气泡的默认处理流程。连续气泡文本可合并EduRich内容，但坐标仍按内容重新确定。
-
-`merge_areas.py --image FINAL_PNG --page PAGE_JSON --areas 9 10 11 12 --connected-container-confirmed --roi 310 1940 820 2320 --seed 400 2000 --tolerance 10 --output REVIEW_DIR/24.review.json` 为示例；所有索引与坐标必须据当前原图选择。使用零起始、连续、按阅读顺序的areas索引。
-
-脚本提取容器闭合外边界，检查包住全部选中内容，合并文档、重命名节点ID并保留文本/标点。原图标裁成小PNG存入审核目录image/，由extract_flat.py在重建时校验复制到输出image/。审核JSON与这些辅助图片必须一起保存。不得把图标重新识别成文字，不得沿用整个容器作为图标裁剪区域。
-
-输出reviewed=false；核对对象范围、阅读顺序和预览后才能确认。气泡装饰尾部及尾圈不建区域；内容选取和空白处点击检查按[轮廓与视觉验收](contour-quality.md)执行。原图不变则页面pid不变；新增辅助图按自身MD5命名。当前EduRich草案只支持块图，预览按语义顺序显示文本块与图片块，不伪造行内图片节点。
-
-压缩轮数默认2，可用`--rounds N`指定。旧任务保留原目标；显式变更用`--action set-rounds --rounds 2`，保留历史与备份，复用真实第2轮产物。迁移不解除暂停；限流解除后显式resume再run。旧五轮已发布资源无需回退。
-
-## 轮廓质量修正
-
-按[轮廓与视觉验收](contour-quality.md)分别验收几何、内容、视觉与交互。现有refine_background.propose要求新候选包住整个旧区域，仅适合旧文字框扩展；旧轮廓已圈入背景、需要收缩时不能直接沿用该约束。可提交逐点核对的新审核候选；使用`--mode replace --protected PATH`可生成收缩/替换候选；protected JSON须含最终原图image_sha256、confirmed:true和必保内容polygons列表。仍需人工核对候选。默认enclose模式保持原行为。
-
-`contour_review.py`提供自适应贝塞尔细分、整数化自交边诊断、分离部件候选和原图/前后线框审核材料。证据初始仅几何通过，内容、视觉、交互为pending。merge_areas新增`--connected-container-confirmed`，只在实际核对连通容器后使用。
+具体选择规则见[轮廓与视觉验收](contour-quality.md)。独立底板可用 refine_background.py；收缩范围使用 --mode replace 和哈希绑定的 protected 证据。contour_review.py 用于曲线细分、诊断和前后叠图；merge_areas.py 的 --connected-container-confirmed 用于已核对连通的教学容器。气泡仅圈实际内容。工具生成的候选均需复核，再构建内容与预览。

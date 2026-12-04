@@ -42,7 +42,7 @@ def image_info(path):
     return dict(sha256=sha256(path), bytes=path.stat().st_size, width=width, height=height)
 
 
-def discover(books):
+def discover(books, *, browser_only=False):
     tasks = []
     seen = set()
     for book in books:
@@ -50,6 +50,8 @@ def discover(books):
         receipt = read_json(book / 'archive.json')
         target = Path(receipt['target'])
         for row in receipt['files']:
+            if browser_only and row.get('compression_service') == 'local-png-v1':
+                continue
             relative = Path(row['file'])
             if relative.is_absolute() or relative.parent != Path('image'):
                 raise ValueError('Unsafe archive image path')
@@ -325,7 +327,7 @@ class CompressionRunner:
         self.closed = self.closing = self.paused = True
 
     def load_tasks(self):
-        tasks = select_tasks(discover(self.books), self.args.sample, self.args.files)
+        tasks = select_tasks(discover(self.books, browser_only=True), self.args.sample, self.args.files)
         self.states = [(t, *prepare(t, getattr(self.args, 'rounds', None))) for t in tasks]
 
     def update(self, status=None):
@@ -566,6 +568,9 @@ async def run(args):
         locks.enter_context(instance_lock(work / 'compression.lock'))
         for book in sorted(set(str(Path(b).resolve()) for b in books)):
             locks.enter_context(instance_lock(Path(book) / 'compression.lock'))
+        if not discover(books, browser_only=True):
+            print('No pages require TinyPNG fallback')
+            return 0
         async with async_playwright() as pw:
             profile = work / 'tinypng-profile'
             profile.mkdir(exist_ok=True, mode=0o700)
@@ -587,7 +592,7 @@ def set_rounds(work, books, rounds, names=None):
         locks.enter_context(instance_lock(work / 'compression.lock'))
         for book in sorted(set(str(Path(b).resolve()) for b in books)):
             locks.enter_context(instance_lock(Path(book) / 'compression.lock'))
-        tasks = select_tasks(discover(books), False, names)
+        tasks = select_tasks(discover(books, browser_only=True), False, names)
         # Validate all existing chains before the first migration mutation.
         states = [(task, *prepare(task)) for task in tasks]
         backup = work / 'round-migrations' / str(time.time_ns())
@@ -620,6 +625,7 @@ def set_rounds(work, books, rounds, names=None):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--backend', choices=['local', 'tinypng'], default='local')
     p.add_argument('--work-dir', type=Path, default=DEFAULT_WORK)
     p.add_argument('--book-dir', type=Path)
     p.add_argument('--rounds', type=int, help='New tasks default to 2; existing tasks retain their stored target')
@@ -634,6 +640,11 @@ def main():
         p.error('--tabs must be 1..5 and --timeout must be positive')
     if args.rounds is not None and args.rounds < 1:
         p.error('--rounds must be positive')
+    if args.backend == 'local':
+        if args.action not in ('run', 'status') or args.rounds is not None:
+            p.error('Website controls and rounds require --backend tinypng')
+        from local_png import run as run_local
+        return run_local(args)
     if args.action == 'set-rounds':
         books = [str(args.book_dir)] if args.book_dir else read_json(args.work_dir / 'books.json')
         set_rounds(args.work_dir, books, args.rounds, args.files)

@@ -23,7 +23,8 @@ def main():
     p.add_argument('--start', choices=['download', 'render', 'identify', 'organize', 'compress', 'extract', 'flat'], default='download')
     p.add_argument('--content-images', nargs='+', help='样本提取文件名，如 封面-01.jpg 4.jpg')
     p.add_argument('--content-review-dir', type=Path, help='含 {图片名不含后缀}.review.json 的核对目录')
-    p.add_argument('--compress', action='store_true', help='归档后通过TinyPNG对封面和正文连续压缩（默认两轮）')
+    p.add_argument('--compress', action='store_true', help='归档后在本地优化封面和正文 PNG')
+    p.add_argument('--compression-backend', choices=['local', 'tinypng'], default='local')
     p.add_argument('--compression-rounds', type=int, help='新任务默认2轮；旧任务保留目标')
     p.add_argument('--compression-tabs', type=int, default=3)
     p.add_argument('--compression-action', choices=['run', 'status', 'pause', 'resume', 'continue-full', 'close'], default='run')
@@ -47,7 +48,7 @@ def main():
             arguments += ['--book-dir', args.book_dir]
         if args.compression_rounds is not None:
             arguments += ['--rounds', args.compression_rounds]
-        return run('compress_images.py', arguments)
+        return run('compress_images.py', ['--backend', args.compression_backend, *arguments])
     if args.start == 'download':
         args.subject = args.subject or input('学科：').strip()
         args.grade = args.grade or input('年级：').strip()
@@ -94,7 +95,7 @@ def main():
             arguments += ['--book-dir', args.book_dir]
         if args.compression_rounds is not None:
             arguments += ['--rounds', args.compression_rounds]
-        return run('compress_images.py', arguments)
+        return run('compress_images.py', ['--backend', args.compression_backend, *arguments])
     return 2 if pending else 0
 
 

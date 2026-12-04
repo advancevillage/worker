@@ -28,7 +28,10 @@ def build(book_dir, output, work, names=None):
             if not category:raise TellMe(f'Confirm category {row["category"]!r}; allowed: {list(CATEGORIES.values())}')
             if sha256(image)!=record['sha256']:raise TellMe('Archived image changed; reconcile compression receipt')
             image_info(image);pid=image_pid(image)
-            if category in ('cover','body'):
+            if category in ('cover','body') and record.get('compression_service') == 'local-png-v1':
+                from local_png import verify_record
+                verify_record(book_dir, record, receipt['resource_id'])
+            elif category in ('cover','body'):
                 goal = record.get('compression_target_rounds', 5)
                 if type(goal) is not int or goal < 1 or record.get('compression_rounds') != goal:
                     raise TellMe('Target TinyPNG rounds not complete; finish compression before assigning final pid')
