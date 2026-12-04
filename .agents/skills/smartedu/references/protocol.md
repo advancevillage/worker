@@ -23,8 +23,6 @@ book.json 固定八个分类：cover 封面、preface 序言、content 目录、
 
 polygon 字符串 `x1:y1:x2:y2:…`，左上角(0,0)，整数原图像素；顺时针，3–512点，不重复首点、不自交、不越界（x<width，y<height）。每页合计≤20000点、每列表≤500区域。图片≤30MB/40MP，内容JSON≤10MB。
 
-有独立底色的标题、标签，沿其外边界标注（对话框和气泡按下述实际内容规则处理），圆角按曲率取点，包含底色内边距。无底色文本按自然文字块标注；插画按可辨识的完整对象/构图轮廓。不要沿每个文字笔画描边。近似颜色区域互连、渐变或共享底色导致边界不明确时，先确认，不把全页背景当成一个区域。
-
 坐标必须匹配最终图片；缩放、换格式或重新压缩后，重新计算哈希并核对区域。页码不作为点读内容；题号、正文数字、公式数字及页脚章节文字保留。
 
 ## EduRich 子集
@@ -33,18 +31,7 @@ polygon 字符串 `x1:y1:x2:y2:…`，左上角(0,0)，整数原图像素；顺�
 
 支持节点：core:paragraph、core:heading（level 1–6）、core:text、math:inline、math:block、media:image。类型体现在 EduRich 节点，不在区域外增加类型字段。语言仅 zh/en，拼音用 zh；纯图/公式可省略语言。
 
-通过 `readalong.document()`、`paragraph()`、`add_module()` 构造文档，并用 validate_page 验证。示例：
-
-```python
-from readalong import document, paragraph, add_module
-zh = document('title', 'zh')
-zh['document']['body'] = [paragraph('text', '加法')]
-math = document('formula')
-add_module(math, 'math')
-math['document']['body'] = [{'id':'sum', 'type':'math:block', 'latex':'3+1=4'}]
-en = document('english', 'en')
-en['document']['body'] = [paragraph('source', 'Hello'), paragraph('translation', '你好')]
-```
+使用 readalong.py 的 document、paragraph、add_module 构造内容，validate_page 校验每页。
 
 英文区域恰好两个文本块，先英文后中文译文，这是应用约定。不是任意增加 translation 节点属性。数学支持数字、变量、运算以及 times/div/frac/sqrt/mathrm/text；不支持宏时 tell-me，不能渲染成普通源码并称为完成。
 
@@ -66,6 +53,4 @@ areas 填写完整区域；在核对最终原图、内容、轮廓后才设置 r
 
 译文图审核输入：`{pid,reviewed:true,page_sha256,replacements:[{source_polygon,polygon,background_confirmed:true,background:[255,255,255],min_font:18,max_font:36}]}`。当前合成仅支持已确认纯色矩形遮罩，需覆盖原英文且中文不溢出；复杂背景应确认其他处理方式。render_translation.py 需要本地中文字体路径，生成 trans/<pid> 并补充页JSON的trans区域。
 
-对话框、对话气泡和思考气泡只标注实际内容区域：连续多行文字按自然文本块圈选，保留少量阅读内边距，不逐字描边；排除大块空白底色、外框、尾巴及分离尾圈，不为这些装饰单独建area。气泡内有教学意义的图标按实际内容保留，仅在语义连续且不会包入大块空白时与文字合并，不能仅因共用气泡而合并。 题号圆圈独立；不同语义块不按距离或颜色自动合并。
-
-单个polygon不能表达分离部件或内部孔洞。气泡装饰尾圈直接不建区域；确有教学意义的分离对象按各自内容标注，不以凸包、细桥或放大多边形连接空白。需要保留真实孔洞或用户明确要求整体外形点击时，应先检查现有协议能否表达，不能伪造拓扑。具体边界与验收见[轮廓与视觉验收](contour-quality.md)。
+容器边界、跨行整句和独立题项按[轮廓与视觉验收](contour-quality.md)处理。分离的句段可使用相同的 sentence- 文档 ID 与相同的完整内容，共享一张点读卡片。

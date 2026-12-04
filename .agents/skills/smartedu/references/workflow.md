@@ -90,8 +90,6 @@ flat_pipeline 会保留替换输出的备份和发布日志。只更新已有整
 
 迁移按实际宽高缩放多边形，更新图片资产和哈希，产出 reviewed=false。叠图核对后确认，重建索引/内容/预览；不能直接改旧 pid 后缀。旧无后缀 JPEG pid 仅保留读取兼容，新输出必须带后缀。
 
-预览模板在 preview_content.py；tools/render_math.cjs 使用随包 KaTeX 0.16.22 输出 MathML，打开 HTML 无需 CDN。图片左侧适合窗口、可缩放；右侧区域独立滚动，坐标常显，插画预览限高200px。
+## 轮廓修订
 
-## 高级轮廓工具
-
-具体选择规则见[轮廓与视觉验收](contour-quality.md)。独立底板可用 refine_background.py；收缩范围使用 --mode replace 和哈希绑定的 protected 证据。contour_review.py 用于曲线细分、诊断和前后叠图；merge_areas.py 的 --connected-container-confirmed 用于已核对连通的教学容器。气泡仅圈实际内容。工具生成的候选均需复核，再构建内容与预览。
+按[轮廓与视觉验收](contour-quality.md)选择区域。对齐 PDF 后使用 sentence_contours.refine(page, data) 生成候选；栅格底板用 refine_background.py。contour_review.py 生成叠图，merge_areas.py 处理已确认连通的容器。逐页核对后重新构建预览。

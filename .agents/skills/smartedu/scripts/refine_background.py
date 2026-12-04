@@ -2,13 +2,23 @@
 """Propose a local background/border polygon for a flat area; requires visual review."""
 import argparse
 import copy
+import math
 from collections import deque, defaultdict
 from pathlib import Path
 from PIL import Image, ImageDraw
 from common import sha256, write_json
 from extract_content import polygon_points, polygon_string
 from readalong import read, validate_page
-from refine_regions import simplify
+
+
+def simplify(points,tolerance):
+    if len(points)<=2:return points
+    a,b=points[0],points[-1];dx=b[0]-a[0];dy=b[1]-a[1]
+    length=math.hypot(dx,dy)
+    distances=[abs(dy*(p[0]-a[0])-dx*(p[1]-a[1]))/length if length else math.dist(p,a) for p in points]
+    i=max(range(len(points)),key=distances.__getitem__)
+    if distances[i]<=tolerance:return [a,b]
+    return simplify(points[:i+1],tolerance)[:-1]+simplify(points[i:],tolerance)
 
 
 def contour(image, roi, seed, color=None, tolerance=28, error=1.5):

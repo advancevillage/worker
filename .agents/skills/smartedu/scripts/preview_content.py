@@ -29,7 +29,7 @@ const canvas=document.querySelector('.canvas'),sheet=()=>document.querySelector(
 function fit(){const s=sheet();if(!s)return;const availableW=canvas.clientWidth-16,availableH=canvas.clientHeight-16;const scale=Math.min(availableW/W,availableH/H)*zoom;s.style.width=(W*scale)+'px';s.style.height=(H*scale)+'px';}
 new ResizeObserver(fit).observe(canvas);fit();
 document.querySelector('#zoom-in').onclick=()=>{zoom=Math.min(4,zoom*1.25);fit();};document.querySelector('#zoom-out').onclick=()=>{zoom=Math.max(.5,zoom/1.25);fit();};document.querySelector('#fit').onclick=()=>{zoom=1;fit();canvas.scrollTo(0,0);};
-function selectArea(id,scrollCard){document.querySelectorAll('.selected').forEach(e=>e.classList.remove('selected'));const card=document.getElementById(id),poly=document.querySelector('polygon[data-card="'+id+'"]');card.classList.add('selected');poly.classList.add('selected');if(scrollCard)card.scrollIntoView({block:'nearest'});else poly.scrollIntoView({block:'nearest',inline:'nearest'});}
+function selectArea(id,scrollCard){document.querySelectorAll('.selected').forEach(e=>e.classList.remove('selected'));const card=document.getElementById(id),poly=document.querySelector('polygon[data-card="'+id+'"]');card.classList.add('selected');document.querySelectorAll('polygon[data-card="'+id+'"]').forEach(p=>p.classList.add('selected'));if(scrollCard)card.scrollIntoView({block:'nearest'});else poly.scrollIntoView({block:'nearest',inline:'nearest'});}
 document.querySelectorAll('polygon[data-card]').forEach(p=>{p.onclick=()=>selectArea(p.dataset.card,true);p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();selectArea(p.dataset.card,true);}};});document.querySelectorAll('article').forEach(c=>{c.onclick=e=>{if(!e.target.closest('.illustration'))selectArea(c.id,false);};});
 document.querySelector('#overlay').onclick=()=>document.querySelectorAll('.sheet .bounds').forEach(g=>g.style.display=g.style.display==='none'?'':'none');
 document.querySelector('#go').onclick=()=>{const n=document.querySelector('#page').value,p=body[n];if(p)location.href=p+'.html';else document.querySelector('#notice').textContent='课本没有该页码';};
@@ -58,9 +58,20 @@ def render(root,page,index):
     for key,folder in [('areas','image'),('trans','trans')]:
         if key=='trans' and not (root/'trans'/name).exists():continue
         shapes=[];cards=[]
+        sentence_cards={}
+        coords_by_card={}
+        for number,area in enumerate(page[key]):
+            identity=area['edurich']['document']['id']
+            primary=number
+            if identity.startswith('sentence-'):
+                primary=sentence_cards.setdefault(identity,number)
+                if area['edurich']!=page[key][primary]['edurich']:
+                    raise ValueError('Different documents share a sentence identifier')
+            coords_by_card.setdefault(primary,[]).append(area['polygon'])
         for i,area in enumerate(page.get(key,[])):
             points=polygon_points(area['polygon'],w,h);poly=' '.join(f'{x},{y}' for x,y in points)
-            shapes.append(f'<polygon tabindex="0" aria-label="区域 {i+1}" data-card="{key}-{i}" points="{poly}"/>')
+            primary=sentence_cards.get(area['edurich']['document']['id'],i)
+            shapes.append(f'<polygon tabindex="0" aria-label="区域 {i+1}" data-card="{key}-{primary}" points="{poly}"/>')
             parts=[]
             for n in area['edurich']['document']['body']:
                 if n['type']=='math:block':parts.append('<div class="formula">'+next(maths)+'</div>')
@@ -76,7 +87,9 @@ def render(root,page,index):
                     text=''.join(next(maths) if c['type']=='math:inline' else html.escape(c['value']) for c in n['children'])
                     tag='h'+str(min(6,n['level']+1)) if n['type']=='core:heading' else 'p'
                     parts.append(f'<{tag}>{text}</{tag}>')
-            cards.append(f'<article id="{key}-{i}"><div class="area-title">区域 {i+1}</div><code class="coordinates">{area["polygon"]}</code><div class="rich">'+''.join(parts)+'</div></article>')
+            if primary!=i:continue
+            coordinate_text='<br>'.join(coords_by_card[i])
+            cards.append(f'<article id="{key}-{i}"><div class="area-title">区域 {i+1}</div><code class="coordinates">{coordinate_text}</code><div class="rich">'+''.join(parts)+'</div></article>')
         hidden=' hidden' if key=='trans' else ''
         sheets.append(f'<svg class="sheet" data-mode="{key}"{hidden} viewBox="0 0 {w} {h}"><image href="../../{folder}/{name}" width="{w}" height="{h}"/><g class="bounds">'+''.join(shapes)+'</g></svg>')
         panels.append(f'<div data-mode="{key}"{hidden}>'+''.join(cards)+'</div>')
